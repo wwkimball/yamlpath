@@ -44,6 +44,7 @@ class FrontmatterParser:
         normalized = (
             markdown[1:] if markdown.startswith("\ufeff") else markdown
         )
+        source_offset = len(markdown) - len(normalized)
         lines = normalized.splitlines(keepends=True)
 
         if not lines:
@@ -97,8 +98,8 @@ class FrontmatterParser:
         body_start = line_offsets[0] + len(lines[0])
         body_end = line_offsets[line_idx]
         self._sections.append({
-            "body_start": body_start,
-            "body_end": body_end,
+            "body_start": body_start + source_offset,
+            "body_end": body_end + source_offset,
         })
         yaml_sections.append(normalized[body_start:body_end])
         self._format = "yaml" if opener == "---" else "json_semicolon"

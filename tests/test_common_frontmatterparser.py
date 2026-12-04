@@ -2,6 +2,8 @@ import pytest
 
 from io import StringIO
 
+from ruamel.yaml import YAML
+
 from yamlpath.common.frontmatterparser import FrontmatterParser
 from yamlpath.exceptions import FrontmatterException
 
@@ -196,3 +198,36 @@ class Test_common_frontmatterparser:
         frontmatter.load(markdown)
         with pytest.raises(FrontmatterException):
             frontmatter.dump({"title": "Changed"}, StringIO())
+
+
+@pytest.mark.parametrize("delimiter,metadata", [
+    ("---", "title: before\nnested:\n  count: 1"),
+    (";;;", '{"title": "before", "nested": {"count": 1}}'),
+])
+@pytest.mark.parametrize("bom", ["", "\ufeff"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("load_all", [False, True])
+def test_frontmatter_edit_preserves_original_markdown(
+    delimiter, metadata, bom, newline, load_all
+):
+    """Editing metadata must preserve the opener, BOM, and Markdown body."""
+    body = "\n# Body 😀\n\n---\nunchanged é\n;;;\n"
+    opener = bom + delimiter + newline
+    suffix = delimiter + newline + body
+    markdown = opener + metadata.replace("\n", newline) + newline + suffix
+    parser = FrontmatterParser(YAML())
+    data = (
+        list(parser.load_all(StringIO(markdown)))[0]
+        if load_all else parser.load(StringIO(markdown))
+    )
+    assert data == {"title": "before", "nested": {"count": 1}}
+    data["title"] = "a longer replacement"
+    stream = StringIO()
+
+    parser.dump(data, stream)
+
+    updated = stream.getvalue()
+    assert updated.startswith(opener)
+    assert updated.endswith(suffix)
+    reloaded = FrontmatterParser(YAML()).load(updated)
+    assert reloaded == {"title": "a longer replacement", "nested": {"count": 1}}
