@@ -20,6 +20,11 @@ class FrontmatterParser:
         self._sections: List[Dict[str, int]] = []
         self._format = "yaml"
 
+    @property
+    def has_frontmatter(self) -> bool:
+        """Indicate whether the last input contained Markdown frontmatter."""
+        return bool(self._sections)
+
     @staticmethod
     def is_markdown_file(source: str) -> bool:
         """Indicate whether source appears to be a Markdown file."""

@@ -1,3 +1,8 @@
+Unreleased
+Bug Fixes:
+* Preserve Markdown frontmatter wrappers when editing documents with a leading
+  byte-order mark or flow-style metadata, including JSON frontmatter.
+
 3.9.1
 Enhancements:
 * The yaml-validate, yaml-paths, yaml-diff, and yaml-merge command-line tools

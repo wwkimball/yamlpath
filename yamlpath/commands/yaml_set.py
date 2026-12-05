@@ -23,7 +23,7 @@ from pathlib import Path
 from ruamel.yaml.comments import CommentedMap
 
 from yamlpath import __version__ as YAMLPATH_VERSION
-from yamlpath.common import Nodes, Parsers
+from yamlpath.common import FrontmatterParser, Nodes, Parsers
 from yamlpath.patches.commentedaliasedparenthash import (
     CommentedAliasedParentHashPatch as CAPHP,
 )
@@ -372,8 +372,11 @@ def docroot_is_flow(yaml_data):
         is_flow = yaml_data.fa.flow_style()
     return is_flow
 
-def write_document_as_yaml(output_file_name, yaml_data):
-    """Determine whether to write out YAML (or JSON)."""
+def write_document_as_yaml(output_file_name, yaml_data, yaml_parser=None):
+    """Determine whether to write through the YAML parser (or as JSON)."""
+    if (isinstance(yaml_parser, FrontmatterParser)
+            and yaml_parser.has_frontmatter):
+        return True
     write_yaml = True
     if docroot_is_flow(yaml_data):
         write_yaml = False
@@ -386,7 +389,7 @@ def write_document_as_yaml(output_file_name, yaml_data):
 
 def save_to_file(args, log, yaml_parser, yaml_data, backup_file):
     """Save as YAML or JSON."""
-    if write_document_as_yaml(args.yaml_file, yaml_data):
+    if write_document_as_yaml(args.yaml_file, yaml_data, yaml_parser):
         save_to_yaml_file(args, log, yaml_parser, yaml_data, backup_file)
     else:
         save_to_json_file(args, log, yaml_data)
@@ -405,7 +408,7 @@ def write_output_document(args, log, yaml, yaml_data):
 
     # Save the changed file
     if args.yaml_file.strip() == "-":
-        if write_document_as_yaml(args.yaml_file, yaml_data):
+        if write_document_as_yaml(args.yaml_file, yaml_data, yaml):
             CAPHP.restore_dropped_alias_key_spacing(yaml_data)
             yaml.dump(yaml_data, sys.stdout)
         else:
