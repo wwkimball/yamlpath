@@ -150,13 +150,16 @@ class Parsers:
             return parser
         if frontmatter:
             # The caller has explicitly requested frontmatter parsing
-            return FrontmatterParser(parser, require_frontmatter=True)
+            return FrontmatterParser(
+                parser, require_frontmatter=True,
+                jsonify=Parsers.jsonify_yaml_data)
         if literal or source == "-" or not isinstance(source, str):
             # The input stream is a literal string or raw STDIN
             return parser
         if FrontmatterParser.is_markdown_file(source):
             # The source appears to be a Markdown file based on its extension
-            return FrontmatterParser(parser)
+            return FrontmatterParser(
+                parser, jsonify=Parsers.jsonify_yaml_data)
         return parser
 
     @staticmethod

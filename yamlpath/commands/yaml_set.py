@@ -336,6 +336,15 @@ def save_to_yaml_file(args, log, yaml_parser, yaml_data, backup_file):
     """Save to a YAML file."""
     log.verbose("Writing changed data as YAML to {}.".format(args.yaml_file))
     CAPHP.restore_dropped_alias_key_spacing(yaml_data)
+    if (isinstance(yaml_parser, FrontmatterParser)
+            and yaml_parser.has_frontmatter):
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as staged:
+            yaml_parser.dump(yaml_data, staged)
+            staged.seek(0)
+            with open(args.yaml_file, 'w', encoding='utf-8') as yaml_dump:
+                copyfileobj(staged, yaml_dump)
+        return
+
     with tempfile.TemporaryFile() as tmphnd:
         with open(args.yaml_file, 'rb') as inhnd:
             copyfileobj(inhnd, tmphnd)
