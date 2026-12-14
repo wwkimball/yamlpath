@@ -122,6 +122,127 @@ Body text stays the same.
         assert "# Heading" in filedat
         assert "Body text stays the same." in filedat
 
+    @pytest.mark.parametrize("delimiter,metadata", [
+        ("---", "title: before"),
+        ("---", "{title: before}"),
+        (";;;", '{"title": "before"}'),
+    ])
+    @pytest.mark.parametrize("bom", ["", "\ufeff"])
+    @pytest.mark.parametrize("from_stdin", [False, True])
+    def test_frontmatter_edit_keeps_markdown(
+        self, script_runner, tmp_path, delimiter, metadata, bom, from_stdin
+    ):
+        """Flow-style metadata must not discard the Markdown wrapper."""
+        from io import StringIO
+        import subprocess
+        import sys
+
+        from ruamel.yaml import YAML
+        from yamlpath.common import FrontmatterParser
+
+        body = "\n# Unchanged 😀\n\n---\nBody é\n;;;\n"
+        opener = bom + delimiter + "\n"
+        suffix = delimiter + "\n" + body
+        markdown = opener + metadata + "\n" + suffix
+        args = ["--change=/title", "--value=after"]
+        if from_stdin:
+            result = subprocess.run(
+                [sys.executable, "-m", "yamlpath.commands.yaml_set"]
+                + args + ["--frontmatter", "-"],
+                input=markdown, capture_output=True, text=True,
+            )
+            assert result.returncode == 0, result.stderr
+            updated = result.stdout
+        else:
+            source = tmp_path / "post.md"
+            source.write_text(markdown, encoding="utf-8")
+            result = script_runner.run([self.command] + args + [str(source)])
+            assert result.success, result.stderr
+            updated = source.read_text(encoding="utf-8")
+
+        assert updated.startswith(opener)
+        assert updated.endswith(suffix)
+        reloaded = FrontmatterParser(YAML()).load(StringIO(updated))
+        assert reloaded == {"title": "after"}
+
+    @pytest.mark.parametrize("value_format,value,expected", [
+        ("date", "2026-12-05", "2026-12-05"),
+        ("timestamp", "2026-12-05T12:34:56Z", "2026-12-05T12:34:56+00:00"),
+    ])
+    @pytest.mark.parametrize("bom", ["", "\ufeff"])
+    @pytest.mark.parametrize("from_stdin", [False, True])
+    def test_json_frontmatter_typed_values(
+        self, script_runner, tmp_path, value_format, value, expected, bom, from_stdin
+    ):
+        """JSON metadata uses the same date conversion as plain JSON output."""
+        import json
+        import subprocess
+        import sys
+
+        opener = bom + ";;;\n"
+        suffix = ";;;\n# Untouched body 😀\n"
+        markdown = opener + '{"title":"before"}\n' + suffix
+        args = ["--change=/title", "--value=" + value, "--format=" + value_format]
+        if from_stdin:
+            result = subprocess.run(
+                [sys.executable, "-m", "yamlpath.commands.yaml_set"]
+                + args + ["--frontmatter", "-"],
+                input=markdown, capture_output=True, text=True,
+            )
+            assert result.returncode == 0, result.stderr
+            updated = result.stdout
+        else:
+            source = tmp_path / "typed.md"
+            source.write_text(markdown, encoding="utf-8")
+            result = script_runner.run([self.command] + args + [str(source)])
+            assert result.success, result.stderr
+            updated = source.read_text(encoding="utf-8")
+
+        assert updated.startswith(opener)
+        assert updated.endswith(suffix)
+        metadata = updated[len(opener):-len(suffix)]
+        assert json.loads(metadata) == {"title": expected}
+
+    @pytest.mark.parametrize("extension", [".md", ".json"])
+    def test_plain_json_keeps_json_output(self, script_runner, tmp_path, extension):
+        """A Markdown extension alone must not override ordinary JSON."""
+        source = tmp_path / ("plain" + extension)
+        source.write_text('{"title":"before"}', encoding="utf-8")
+
+        result = script_runner.run([
+            self.command, "--change=/title", "--value=after", str(source)
+        ])
+
+        assert result.success, result.stderr
+        assert source.read_text(encoding="utf-8") == '{"title": "after"}'
+
+    def test_frontmatter_serialization_failure_preserves_file(
+        self, tmp_path, quiet_logger
+    ):
+        """A serializer error must leave the existing Markdown file intact."""
+        from types import SimpleNamespace
+
+        from ruamel.yaml import YAML
+        from yamlpath.common import FrontmatterParser
+        from yamlpath.commands.yaml_set import save_to_yaml_file
+        from yamlpath.exceptions import FrontmatterException
+
+        def reject_value(data):
+            raise TypeError("cannot serialize metadata")
+
+        markdown = ';;;\n{"title":"before"}\n;;;\n# Untouched body 😀\n'
+        source = tmp_path / "unserializable.md"
+        source.write_text(markdown, encoding="utf-8")
+        parser = FrontmatterParser(YAML(), jsonify=reject_value)
+        data = parser.load(markdown)
+        data["title"] = "after"
+        args = SimpleNamespace(yaml_file=str(source), backup=False)
+
+        with pytest.raises(FrontmatterException, match="cannot serialize metadata"):
+            save_to_yaml_file(args, quiet_logger, parser, data, str(source) + ".bak")
+
+        assert source.read_bytes() == markdown.encode("utf-8")
+
     def test_input_by_stdin(self, tmp_path_factory):
         import re
         import subprocess
