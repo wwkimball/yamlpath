@@ -2684,7 +2684,10 @@ class Processor:
                                 replacement_node)
             elif isinstance(data, (CommentedSeq, list)):
                 for idx, item in enumerate(data):
-                    if data is parent and item is reference_node:
+                    # Only an anchored item can be shared across positions.
+                    if item is reference_node and (
+                            Anchors.get_node_anchor(item) or
+                            (data is parent and idx == parentref % len(data))):
                         data[idx] = replacement_node
                     else:
                         recurse(item, parent, parentref, reference_node,

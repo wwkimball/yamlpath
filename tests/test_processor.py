@@ -945,6 +945,21 @@ datetimes:
             for verify_node_coord in processor.get_nodes(verification[0]):
                 assert unwrap_node_coords(verify_node_coord) == verification[1]
 
+    def test_set_anchor_referenced_in_sequence(self, quiet_logger):
+        data = YAML().load("default: &port 8080\nports: [*port, 8080]")
+        Processor(quiet_logger, data).set_value("default", 9090)
+        assert data["ports"] == [9090, 8080]
+        assert data["ports"][0] is data["default"]
+
+    @pytest.mark.parametrize("path,expected", [
+        ("ports[0]", [81, 80]),
+        ("ports[-1]", [80, 81]),
+    ])
+    def test_set_repeated_sequence_value(self, quiet_logger, path, expected):
+        data = YAML().load("ports: [80, 80]")
+        Processor(quiet_logger, data).set_value(path, 81)
+        assert data["ports"] == expected
+
     @pytest.mark.parametrize("yamlpath,results", [
         ("(temps[. >= 100]) - (temps[. > 110])", [[110, 100]]),
         ("(temps[. < 32]) - (temps[. >= 114])", [[0]]),
